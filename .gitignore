@@ -1,0 +1,16 @@
+# Python / Virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyInstaller build artifacts & release binaries
+build/
+dist/
+*.exe
+*.zip
+
+# Local user whitelist
+trusted_paths.json
+.DS_Store
+Thumbs.db
