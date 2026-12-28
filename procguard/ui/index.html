@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="pg-token" content="{{API_TOKEN}}" />
+  <title>ProcGuard — 实时进程监控与恶意软件排查</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Ambient Animated Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <!-- Top Scan Laser Beam -->
+  <div class="scan-beam" id="scanBeam"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo-wrap">
+          <svg class="brand-icon" viewBox="0 0 36 36" fill="none">
+            <path d="M18 2.5L31 8V17.5C31 25.1 25.3 30.6 18 33.5C10.7 30.6 5 25.1 5 17.5V8L18 2.5Z" fill="url(#pgGrad)" stroke="#38bdf8" stroke-width="1.6"/>
+            <circle cx="18" cy="17.5" r="6.5" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.4"/>
+            <path class="radar-hand" d="M18 17.5L22.6 12.9" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="18" cy="17.5" r="2.2" fill="#34d399"/>
+            <defs>
+              <linearGradient id="pgGrad" x1="5" y1="2.5" x2="31" y2="33.5" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0f172a"/>
+                <stop offset="1" stop-color="#1e293b"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            ProcGuard
+            <span class="badge-ver">实时防护</span>
+          </div>
+          <div class="brand-sub">进程占用监控 · 恶意软件启发式排查 · 网络外联追踪</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="live-indicator" id="liveIndicator">
+          <span class="dot-wrap"><span class="dot-ping"></span><span class="dot"></span></span>
+          <span id="liveText">实时监控中</span>
+          <span class="ts" id="lastUpdate">--:--:--</span>
+        </div>
+        <button class="btn btn-ghost" id="btnTogglePause" title="暂停/恢复自动刷新">暂停刷新</button>
+        <button class="btn btn-primary btn-glow" id="btnForceScan">
+          <span class="btn-spinner" id="scanSpinner"></span>
+          <span id="scanBtnText">立即深度扫描</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid">
+      <div class="kpi-card" style="--delay: 0ms">
+        <div class="kpi-head">
+          <span class="kpi-label">CPU 总占用</span>
+          <span class="kpi-meta" id="kpiCpuCores">- 核</span>
+        </div>
+        <div class="kpi-val-line">
+          <span class="kpi-val" id="kpiCpu">0.0%</span>
+          <span class="kpi-load-tag" id="kpiCpuTag">低负载</span>
+        </div>
+        <div class="rect-meter" title="CPU 实时占用率">
+          <div class="rect-meter-fill cpu-fill" id="rectCpuFill" style="width: 0%">
+            <span class="rect-meter-sheen"></span>
+          </div>
+          <div class="rect-meter-ticks" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+      </div>
+
+      <div class="kpi-card" style="--delay: 55ms">
+        <div class="kpi-head">
+          <span class="kpi-label">内存占用</span>
+          <span class="kpi-meta" id="kpiMemDetail">0 / 0 GB</span>
+        </div>
+        <div class="kpi-val-line">
+          <span class="kpi-val" id="kpiMem">0.0%</span>
+          <span class="kpi-load-tag" id="kpiMemTag">充足</span>
+        </div>
+        <div class="rect-meter" title="内存实时占用率">
+          <div class="rect-meter-fill mem-fill" id="rectMemFill" style="width: 0%">
+            <span class="rect-meter-sheen"></span>
+          </div>
+          <div class="rect-meter-ticks" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+      </div>
+
+      <div class="kpi-card" style="--delay: 110ms">
+        <div class="kpi-head">
+          <span class="kpi-label">实时网络吞吐</span>
+          <span class="kpi-meta" id="kpiExtConns">公网外联: 0</span>
+        </div>
+        <div class="kpi-val-row">
+          <div class="kpi-net-vals">
+            <div class="net-line"><span class="net-arrow down">↓</span> <span id="kpiNetDown">0 KB/s</span></div>
+            <div class="net-line"><span class="net-arrow up">↑</span> <span id="kpiNetUp">0 KB/s</span></div>
+          </div>
+          <canvas class="sparkline" id="sparkNet"></canvas>
+        </div>
+      </div>
+
+      <div class="kpi-card" style="--delay: 165ms">
+        <div class="kpi-head">
+          <span class="kpi-label">活跃进程</span>
+          <span class="kpi-meta" id="kpiUnsigned">无签名: 0</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-val" id="kpiProcs">0</span>
+          <span class="kpi-sub-pill" id="kpiDiskIo">磁盘 R 0 / W 0 MB/s</span>
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-risk state-safe" id="kpiRiskCard" style="--delay: 220ms" title="点击查看安全体检详情">
+        <div class="kpi-head">
+          <span class="kpi-label">恶意风险预警</span>
+          <span class="kpi-meta" id="kpiRiskStatus">检测中</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-val" id="kpiRiskCount">0</span>
+          <span class="kpi-sub-pill" id="kpiRiskBreakdown">高危 0 · 可疑 0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Navigation Tabs with Sliding Glider -->
+    <nav class="tabs-bar">
+      <div class="tabs" id="tabsContainer">
+        <div class="tab-glider" id="tabGlider"></div>
+        <button class="tab active" data-tab="processes">全部进程 <span class="tab-count" id="tabProcCount">0</span></button>
+        <button class="tab" data-tab="threats">安全体检雷达 <span class="tab-count warn" id="tabThreatCount">0</span></button>
+        <button class="tab" data-tab="network">实时网络外联 <span class="tab-count" id="tabNetCount">0</span></button>
+      </div>
+      <div class="tray-hint">关闭窗口将自动最小化至右下角系统托盘常驻</div>
+    </nav>
+
+    <!-- View 1: Processes Table -->
+    <main class="view active" id="view-processes">
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <input type="text" id="procSearch" placeholder="搜索进程名、PID、文件路径或命令行..." />
+        </div>
+        <div class="filter-pills" id="procFilters">
+          <button class="pill active" data-filter="all">全部</button>
+          <button class="pill" data-filter="risk">高危 / 可疑</button>
+          <button class="pill" data-filter="heavy">高资源占用</button>
+          <button class="pill" data-filter="unsigned">无有效签名</button>
+          <button class="pill" data-filter="external">有公网外联</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table" id="procTable">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="risk_score">风险评估</th>
+              <th class="sortable" data-sort="name">进程名 / PID</th>
+              <th class="sortable num" data-sort="cpu">CPU %</th>
+              <th class="sortable num" data-sort="mem_mb">内存</th>
+              <th class="sortable" data-sort="sig_status">数字签名</th>
+              <th class="sortable num" data-sort="ext_conn_count">公网外联</th>
+              <th>可执行路径 / 风险摘要</th>
+              <th class="actions-col">快捷操作</th>
+            </tr>
+          </thead>
+          <tbody id="procTbody">
+            <tr><td colspan="8" class="empty-cell">正在初始化实时安全扫描...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- View 2: Threat Radar -->
+    <main class="view" id="view-threats">
+      <div class="threat-banner" id="threatBanner">
+        <div class="radar-orb" aria-hidden="true">
+          <div class="radar-ring r1"></div>
+          <div class="radar-ring r2"></div>
+          <div class="radar-sweep"></div>
+          <div class="radar-core"></div>
+        </div>
+        <div>
+          <h2 id="threatBannerTitle">安全体检雷达</h2>
+          <p id="threatBannerDesc">基于数字签名校验、系统进程伪装检测、挖矿特征、可疑命令行与公网异常端口实时综合评分。</p>
+        </div>
+      </div>
+      <div class="threat-cards" id="threatCards"></div>
+    </main>
+
+    <!-- View 3: Network Monitor -->
+    <main class="view" id="view-network">
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <input type="text" id="netSearch" placeholder="搜索进程名、远程 IP、端口或状态..." />
+        </div>
+        <div class="filter-pills" id="netFilters">
+          <button class="pill active" data-netfilter="external">仅公网外联</button>
+          <button class="pill" data-netfilter="suspicious">高危端口</button>
+          <button class="pill" data-netfilter="all">全部连接</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>风险</th>
+              <th>进程名 / PID</th>
+              <th>协议</th>
+              <th>本地地址</th>
+              <th>远程目标 IP:端口</th>
+              <th>网络类型</th>
+              <th>状态</th>
+              <th>数字签名</th>
+            </tr>
+          </thead>
+          <tbody id="netTbody">
+            <tr><td colspan="8" class="empty-cell">正在读取网络连接...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Process Inspector Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="inspectorDrawer">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-title" id="inspName">-</div>
+        <div class="drawer-sub" id="inspPidLine">PID -</div>
+      </div>
+      <button class="icon-close" id="btnCloseDrawer" title="关闭">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="insp-risk-box" id="inspRiskBox">
+        <div class="insp-gauge-row">
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 84 84">
+              <circle class="gauge-track" cx="42" cy="42" r="34" />
+              <circle class="gauge-arc" id="inspGaugeArc" cx="42" cy="42" r="34" />
+            </svg>
+            <div class="gauge-center">
+              <span class="gauge-num" id="inspGaugeNum">0</span>
+              <span class="gauge-unit">风险分</span>
+            </div>
+          </div>
+          <div class="insp-risk-summary">
+            <div class="insp-risk-head">
+              <span>综合安全评级</span>
+              <span id="inspScore"></span>
+            </div>
+            <div class="insp-reasons" id="inspReasons"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="insp-actions-grid">
+        <button class="btn btn-vt" id="btnInspVT">VirusTotal 查毒</button>
+        <button class="btn btn-ghost" id="btnInspLocate">打开文件位置</button>
+        <button class="btn btn-warn" id="btnInspSuspend">暂停进程</button>
+        <button class="btn btn-danger" id="btnInspKill">结束进程</button>
+      </div>
+      <div class="insp-trust-row">
+        <button class="btn btn-sm btn-ghost" id="btnInspTrust">加入本地信任白名单</button>
+        <button class="btn btn-sm btn-ghost" id="btnInspCopyHash">复制 SHA-256</button>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-section-title">文件指纹 (SHA-256)</div>
+        <div class="code-box mono" id="inspHash">计算中...</div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-section-title">基础信息</div>
+        <div class="kv-grid" id="inspMeta"></div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-section-title">可执行文件路径</div>
+        <div class="code-box mono" id="inspExe">-</div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-section-title">启动命令行</div>
+        <div class="code-box mono" id="inspCmd">-</div>
+      </div>
+
+      <div class="insp-section">
+        <div class="insp-section-title">该进程的网络连接 (<span id="inspConnCount">0</span>)</div>
+        <div class="insp-conns" id="inspConns"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
